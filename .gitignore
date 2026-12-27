@@ -1,0 +1,41 @@
+# Environment & secrets (api/.env is tracked in this private repo for direct Hostinger sync)
+.env
+.env.*
+!api/.env
+api/config/config.php
+admin-web/.env
+admin-web/config.php
+
+# Uploaded user files & release APK binaries (hosted directly on server)
+api/uploads/hostels/u_*
+api/downloads/*.apk
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Flutter / Dart
+mobile/.dart_tool/
+mobile/.packages
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.metadata
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/key.properties
+mobile/android/app/debug/
+mobile/android/app/profile/
+mobile/android/app/release/
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/ios/Flutter/ephemeral/
+mobile/linux/flutter/ephemeral/
+mobile/macos/Flutter/ephemeral/
+mobile/windows/flutter/ephemeral/
+
+# IDE
+.idea/
+.vscode/
+*.iml

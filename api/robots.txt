@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /favicon.ico
+Allow: /assets/
+Allow: /site.webmanifest
+Disallow: /v1/
+Disallow: /config/
+Disallow: /src/
+Disallow: /cron/
+Disallow: /reset-password
+
+Sitemap: https://hostelfinder.makdeveloperspk.com/sitemap.xml

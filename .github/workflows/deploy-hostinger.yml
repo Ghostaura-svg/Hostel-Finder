@@ -1,0 +1,79 @@
+name: Deploy Hostel Finder to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy API and Admin Web via Hostinger SSH Key (port 65002)
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          if [[ "$SSH_KEY" == *"BEGIN OPENSSH PRIVATE KEY"* ]]; then
+            printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          else
+            printf '%s' "$SSH_KEY" | tr -d ' \r\n\t' | base64 -d > ~/.ssh/id_ed25519
+          fi
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null
+
+          SSH_TARGET="u490190182@145.79.30.225"
+          CTL_PATH="$HOME/.ssh/cm-hostinger"
+          SSH_OPTS="-4 -i $HOME/.ssh/id_ed25519 -p 65002 -o StrictHostKeyChecking=no -o IdentitiesOnly=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o ControlMaster=auto -o ControlPath=${CTL_PATH} -o ControlPersist=120"
+          API_DIR="/home/u490190182/domains/hostelfinder.makdeveloperspk.com/public_html"
+
+          # Open a single multiplexed SSH connection with retry to avoid Hostinger rate-limits / transient drops
+          CONNECTED=0
+          for attempt in 1 2 3; do
+            echo "Connecting to Hostinger SSH (attempt ${attempt}/3)..."
+            if ssh $SSH_OPTS -MNf "$SSH_TARGET"; then
+              CONNECTED=1
+              break
+            fi
+            echo "SSH attempt ${attempt} failed; waiting before retry..."
+            sleep $((attempt * 8))
+          done
+          if [ "$CONNECTED" -ne 1 ]; then
+            echo "Could not connect to Hostinger SSH after 3 attempts (Hostinger may be temporarily rate-limiting this GitHub runner IP — click Re-run jobs to retry from a fresh runner)."
+            exit 1
+          fi
+          trap 'ssh -S "${CTL_PATH}" -O exit "${SSH_TARGET}" 2>/dev/null || true' EXIT
+
+          # Auto-detect exact hhadmin folder on Hostinger (never touches makdeveloperspk.com root)
+          ADMIN_DIR=$(ssh $SSH_OPTS "$SSH_TARGET" '
+            if [ -d "/home/u490190182/domains/hfadmin.makdeveloperspk.com/public_html" ]; then
+              echo "/home/u490190182/domains/hfadmin.makdeveloperspk.com/public_html"
+            else
+              echo "/home/u490190182/domains/makdeveloperspk.com/public_html/hfadmin"
+            fi
+          ')
+          echo "Deploying API to:   $API_DIR"
+          echo "Deploying Admin to: $ADMIN_DIR"
+
+          ssh $SSH_OPTS "$SSH_TARGET" \
+            "mkdir -p '${API_DIR}' '${API_DIR}/downloads' '${ADMIN_DIR}' && rm -f '${API_DIR}/default.php' '${ADMIN_DIR}/default.php'"
+
+          rsync -avz --delete \
+            --exclude='.git*' \
+            --exclude='config/config.php' \
+            --exclude='uploads/hostels/u_*' \
+            --exclude='downloads/' \
+            --exclude='storage/' \
+            -e "ssh ${SSH_OPTS}" \
+            ./api/ "${SSH_TARGET}:${API_DIR}/"
+
+          rsync -avz --delete \
+            --exclude='.git*' \
+            --exclude='config.php' \
+            -e "ssh ${SSH_OPTS}" \
+            ./admin-web/ "${SSH_TARGET}:${ADMIN_DIR}/"
